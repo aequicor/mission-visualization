@@ -4,6 +4,12 @@
 The default empty list preserves the standalone editor. Contracts live in
 `shared/.../editor/plugins`; neither contracts nor IR depend on a design system.
 
+Desktop hosts can pass `initialProjectPath` to connect the requested folder before
+restoring the last project. `onProjectChanged` reports the active project ID, or
+null while the landing is visible. Hosts can acknowledge that their requested
+project has actually been compiled and opened without automating the folder picker.
+Omitting these parameters preserves the normal startup flow.
+
 Implement `DesignSystemPlugin` with a stable library ID, component descriptors,
 an isolated suspending raster renderer and an interactive Compose `Preview`.
 Descriptors declare stable component IDs, display names/groups, default dimensions,

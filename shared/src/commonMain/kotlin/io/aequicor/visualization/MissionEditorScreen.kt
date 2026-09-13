@@ -182,6 +182,7 @@ class MissionEditorStateHolder(
     private val workspaceStateRepository: WorkspaceStateRepository? = null,
     val mcpServer: McpServerController = NoMcpServerController,
     val designPlugins: io.aequicor.visualization.editor.plugins.DesignSystemPlugins = io.aequicor.visualization.editor.plugins.DesignSystemPlugins(emptyList()),
+    private val initialProjectPath: String? = null,
 ) {
     private val defaultDocuments = loadDesignDocument()
 
@@ -531,6 +532,7 @@ class MissionEditorStateHolder(
     suspend fun runFolderSync() {
         if (!platformSupportsFolderSync) return
         platformInitFolderSync()
+        initialProjectPath?.let { platformConnectFolderById(it) }
         if (platformProjectLandingMode == ProjectLandingMode.Compose && platformActiveFolderId() == null) {
             val savedProject = persistedWorkspaceState.lastProject
                 ?.takeIf { it.projectId != WelcomeProjectId }
@@ -1059,6 +1061,8 @@ class MissionEditorStateHolder(
 fun MissionEditorApp(
     mcpServer: McpServerController = NoMcpServerController,
     plugins: List<io.aequicor.visualization.editor.plugins.DesignSystemPlugin> = emptyList(),
+    initialProjectPath: String? = null,
+    onProjectChanged: suspend (String?) -> Unit = {},
 ) {
     EditorTheme {
         val scope = rememberCoroutineScope()
@@ -1097,7 +1101,11 @@ fun MissionEditorApp(
                 workspaceStateRepository = WorkspaceStateRepository(keyValueStore),
                 mcpServer = mcpServer,
                 designPlugins = registry,
+                initialProjectPath = initialProjectPath,
             )
+        }
+        LaunchedEffect(state.pluginProjectKey, state.projectLandingVisible) {
+            onProjectChanged(if (state.projectLandingVisible) null else state.pluginProjectKey)
         }
         LaunchedEffect(state) { state.runPersistence() }
         LaunchedEffect(state) { state.runFolderSync() }
