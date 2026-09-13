@@ -110,6 +110,7 @@ data class ResolvedNode(
     /** True when the node came from an instance authored with `detach: true`. */
     val detached: Boolean = false,
     val children: List<ResolvedNode> = emptyList(),
+    val externalComponent: ExternalComponent? = null,
 )
 
 /**

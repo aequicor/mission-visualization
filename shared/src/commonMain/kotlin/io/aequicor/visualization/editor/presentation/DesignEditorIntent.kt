@@ -173,6 +173,10 @@ sealed interface DesignEditorIntent {
     data class DetachInstance(val nodeId: String) : DesignEditorIntent
 
     /** Creates a new object under [parentId] at parent-relative (x,y) with (w,h). */
+    data class InsertPluginComponent(val parentId: String, val node: DesignNode) : DesignEditorIntent
+
+    data class UpdatePluginComponent(val nodeId: String, val instance: io.aequicor.visualization.engine.ir.model.DesignNodeKind.Instance) : DesignEditorIntent
+
     data class CreateObject(
         val kind: NewObjectKind,
         val parentId: String,

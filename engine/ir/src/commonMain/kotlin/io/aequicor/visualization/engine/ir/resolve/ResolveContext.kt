@@ -36,6 +36,8 @@ data class ResolveContext(
     val resources: Map<String, Map<String, String>> = emptyMap(),
     /** Prototype variable name -> current value. */
     val prototypeState: Map<String, VariableValue> = emptyMap(),
+    /** Libraries rendered by a host plugin rather than expanded into IR primitives. */
+    val externalLibraries: Set<String> = emptySet(),
 )
 
 private val RtlLanguages = setOf("ar", "he", "fa", "ur")

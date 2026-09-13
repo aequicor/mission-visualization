@@ -99,6 +99,8 @@ internal fun DesignEditorIntent.persistenceCategory(): DesignIntentPersistence =
     is DesignEditorIntent.ReorderNode,
     is DesignEditorIntent.ReparentNode,
     is DesignEditorIntent.DetachInstance,
+    is DesignEditorIntent.InsertPluginComponent,
+    is DesignEditorIntent.UpdatePluginComponent,
     is DesignEditorIntent.CreateObject,
     is DesignEditorIntent.CreateScreen,
     is DesignEditorIntent.DuplicateScreen,

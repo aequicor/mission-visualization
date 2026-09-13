@@ -128,9 +128,9 @@ import kotlinx.coroutines.launch
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
 import io.aequicor.visualization.editor.ui.EditorIcon
-import io.aequicor.visualization.editor.ui.EditorInspectorPane
+import io.aequicor.visualization.editor.ui.EditorPluginInspectorPane
 import io.aequicor.visualization.editor.ui.ProjectLandingScreen
-import io.aequicor.visualization.editor.ui.EditorSourcePane
+import io.aequicor.visualization.editor.ui.EditorPluginSourcePane
 import io.aequicor.visualization.editor.ui.EditorSvgIcon
 import io.aequicor.visualization.editor.ui.horizontalResizeCursor
 import io.aequicor.visualization.editor.ui.strings.LocalStrings
@@ -181,6 +181,7 @@ class MissionEditorStateHolder(
     private val recentProjects: RecentProjectsRepository? = null,
     private val workspaceStateRepository: WorkspaceStateRepository? = null,
     val mcpServer: McpServerController = NoMcpServerController,
+    val designPlugins: io.aequicor.visualization.editor.plugins.DesignSystemPlugins = io.aequicor.visualization.editor.plugins.DesignSystemPlugins(emptyList()),
 ) {
     private val defaultDocuments = loadDesignDocument()
 
@@ -189,6 +190,7 @@ class MissionEditorStateHolder(
     private var persistedWorkspaceState = restoredWorkspaceState
 
     private var activeProjectId: String = WelcomeProjectId
+    val pluginProjectKey: String get() = activeProjectId
 
     /** Prevents the bundled placeholder document from overwriting a not-yet-restored last project. */
     private var workspacePersistenceReady: Boolean =
@@ -376,7 +378,7 @@ class MissionEditorStateHolder(
     val displayProjectName: String
         get() = projectDisplayName(projectName, designState.document?.name, designState.sources)
 
-    var workspace by mutableStateOf(restoredWorkspaceState.layout.restoreWorkspace())
+    var workspace by mutableStateOf(pluginWorkspace(restoredWorkspaceState.layout.restoreWorkspace()))
         private set
 
     /** Node currently hovered on the canvas or in Layers; separated from workspace to avoid full workbench recomposition on pointer moves. */
@@ -1001,11 +1003,14 @@ class MissionEditorStateHolder(
         hoveredNodeId = nodeId
     }
 
+    private fun pluginWorkspace(value: EditorWorkspaceState): EditorWorkspaceState =
+        if (designPlugins.plugins.isEmpty()) value else value.copy(mode = io.aequicor.visualization.editor.presentation.EditorMode.Canvas)
+
     fun updateWorkspace(
         persist: Boolean = true,
         block: (EditorWorkspaceState) -> EditorWorkspaceState,
     ) {
-        val next = block(workspace)
+        val next = pluginWorkspace(block(workspace))
         if (next != workspace) {
             workspace = next
             if (persist) persistWorkspaceState()
@@ -1051,10 +1056,19 @@ class MissionEditorStateHolder(
 }
 
 @Composable
-fun MissionEditorApp(mcpServer: McpServerController = NoMcpServerController) {
+fun MissionEditorApp(
+    mcpServer: McpServerController = NoMcpServerController,
+    plugins: List<io.aequicor.visualization.editor.plugins.DesignSystemPlugin> = emptyList(),
+) {
     EditorTheme {
         val scope = rememberCoroutineScope()
-        val state = remember {
+        val registry = remember(plugins) { io.aequicor.visualization.editor.plugins.DesignSystemPlugins(plugins) }
+        androidx.compose.runtime.DisposableEffect(registry) {
+            onDispose { registry.plugins.forEach { plugin ->
+                try { plugin.close() } catch (failure: Exception) { plugin.reportFailure("", "close", failure) }
+            } }
+        }
+        val state = remember(registry) {
             // Composition root: wire the persistence slice. The dispatcher is injected
             // here (the boundary), not taken from Dispatchers.* inside the repository.
             val keyValueStore = createKeyValueStore()
@@ -1082,6 +1096,7 @@ fun MissionEditorApp(mcpServer: McpServerController = NoMcpServerController) {
                 recentProjects = DefaultRecentProjectsRepository(keyValueStore),
                 workspaceStateRepository = WorkspaceStateRepository(keyValueStore),
                 mcpServer = mcpServer,
+                designPlugins = registry,
             )
         }
         LaunchedEffect(state) { state.runPersistence() }
@@ -1104,7 +1119,14 @@ fun MissionEditorApp(mcpServer: McpServerController = NoMcpServerController) {
                 )
             }
         }
-        CompositionLocalProvider(LocalStrings provides appStringsFor(state.language)) {
+        val pluginRenders = remember(registry, state.pluginProjectKey) {
+            io.aequicor.visualization.editor.plugins.PluginRenderSession(registry)
+        }
+        androidx.compose.runtime.DisposableEffect(pluginRenders) { onDispose { pluginRenders.close() } }
+        CompositionLocalProvider(
+            LocalStrings provides appStringsFor(state.language),
+            io.aequicor.visualization.editor.plugins.LocalPluginRenderSession provides pluginRenders,
+        ) {
             if (state.projectLandingVisible) ProjectLandingScreen(state) else MissionEditorScreen(state)
             // Hosted HERE, not inside MissionEditorScreen: a folder that fails its compile gate
             // early-returns before the landing is dismissed, so the landing stays on screen — and
@@ -1187,7 +1209,7 @@ private fun WorkbenchLayout(state: MissionEditorStateHolder) {
         if (ws.sourceCollapsed) {
             CollapsedRail(label = LocalStrings.current.labels.sourceRail, icon = EditorIcon.Source, onExpand = { state.updateWorkspace { it.copy(sourceCollapsed = false) } })
         } else {
-            EditorSourcePane(state, Modifier.width(sourceWidthDp.dp).fillMaxHeight())
+            EditorPluginSourcePane(state, Modifier.width(sourceWidthDp.dp).fillMaxHeight())
             VerticalSplitter(
                 onDeltaDp = { d ->
                     state.updateWorkspace(persist = false) {
@@ -1216,7 +1238,7 @@ private fun WorkbenchLayout(state: MissionEditorStateHolder) {
                 onDragFinished = state::saveWorkspaceNow,
                 onReset = { state.updateWorkspace { it.copy(inspectorWidthDp = WorkspaceLimits.DefaultInspectorDp) } },
             )
-            EditorInspectorPane(state, Modifier.width(inspectorWidthDp.dp).fillMaxHeight())
+            EditorPluginInspectorPane(state, Modifier.width(inspectorWidthDp.dp).fillMaxHeight())
         }
     }
 }
@@ -1252,17 +1274,21 @@ private fun MainOnlyLayout(state: MissionEditorStateHolder) {
 
 @Composable
 private fun StackedLayout(state: MissionEditorStateHolder) {
+    if (state.designPlugins.plugins.isNotEmpty()) {
+        io.aequicor.visualization.editor.ui.EditorPluginNarrowLayout(state)
+        return
+    }
     Column(
         modifier = Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp),
         verticalArrangement = Arrangement.spacedBy(16.dp),
     ) {
         if (!state.workspace.sourceCollapsed) {
-            EditorSourcePane(state, Modifier.fillMaxWidth().height(560.dp))
+            EditorPluginSourcePane(state, Modifier.fillMaxWidth().height(560.dp))
         }
         EditorCanvasPane(state, Modifier.fillMaxWidth().height(640.dp))
         if (!state.workspace.inspectorCollapsed) {
             Box(Modifier.fillMaxWidth()) {
-                EditorInspectorPane(
+                EditorPluginInspectorPane(
                     state,
                     Modifier
                         .align(Alignment.CenterEnd)

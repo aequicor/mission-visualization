@@ -23,5 +23,7 @@ private class FileKeyValueStore(private val directory: File) : KeyValueStore {
 
 actual fun createKeyValueStore(): KeyValueStore {
     val home = System.getProperty("user.home") ?: "."
-    return FileKeyValueStore(File(home, ".mission-visualization"))
+    val directory = System.getProperty("mission.visualization.dataDir")?.let(::File)
+        ?: File(home, ".mission-visualization")
+    return FileKeyValueStore(directory)
 }

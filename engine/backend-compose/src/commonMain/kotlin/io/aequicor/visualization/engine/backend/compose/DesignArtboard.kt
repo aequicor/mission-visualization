@@ -106,14 +106,16 @@ fun DesignArtboard(
     onLinkClick: ((io.aequicor.visualization.engine.ir.model.TextLink) -> Unit)? = null,
     onSelectNode: (String) -> Unit = {},
     onLayoutComputed: (LayoutBox?) -> Unit = {},
+    resolveContext: io.aequicor.visualization.engine.ir.resolve.ResolveContext = io.aequicor.visualization.engine.ir.resolve.ResolveContext(),
+    componentImages: ComponentImageProvider = NoComponentImages,
 ) {
     val page = document.pageById(pageId)
     val rootNode = page?.children?.firstOrNull()
     val textMeasurer = rememberTextMeasurer()
     val density = LocalDensity.current
 
-    val resolved = remember(document, rootNode) {
-        rootNode?.let { DesignResolver(document).resolveNodeTree(it) }
+    val resolved = remember(document, rootNode, resolveContext) {
+        rootNode?.let { DesignResolver(document, resolveContext).resolveNodeTree(it) }
     }
     // One measurer/cache is shared by the layout engine and the draw path; a font
     // arriving (generation bump) invalidates the cache and re-lays-out with real metrics.
@@ -138,9 +140,9 @@ fun DesignArtboard(
     // imageAssets.generation is a remember key so a newly-decoded bitmap yields a fresh context
     // instance and the Canvas redraws with the real image in place of the placeholder.
     val drawDesignContext = remember(
-        textMeasurer, density, vectorAssets, typographyMeasurer, diagramColors, imageAssets, imageAssets.generation,
+        textMeasurer, density, vectorAssets, typographyMeasurer, diagramColors, imageAssets, imageAssets.generation, componentImages, componentImages.generation,
     ) {
-        DesignDrawContext(textMeasurer, density, vectorAssets, typographyMeasurer, diagramColors, imageAssets)
+        DesignDrawContext(textMeasurer, density, vectorAssets, typographyMeasurer, diagramColors, imageAssets, componentImages)
     }
 
     val allSelected = if (selectedNodeId.isNotBlank()) selectedNodeIds + selectedNodeId else selectedNodeIds

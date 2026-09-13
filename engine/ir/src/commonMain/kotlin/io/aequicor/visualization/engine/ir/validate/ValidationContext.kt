@@ -78,7 +78,7 @@ internal class ValidationContext(
 
     /** Library ids usable by instances: declared in the document or provided by the context. */
     val libraryIds: Set<String> =
-        document.libraries.map { it.id }.toSet() + resolveContext.libraries.keys
+        document.libraries.map { it.id }.toSet() + resolveContext.libraries.keys + resolveContext.externalLibraries
 
     /** Context resources win over document bundles, per locale and key (mirrors the resolver). */
     val mergedResources: Map<String, Map<String, String>> =

@@ -243,6 +243,8 @@ internal fun reduceDesignEditorUnchecked(state: DesignEditorState, intent: Desig
         is DesignEditorIntent.GroupNodes -> state.groupNodesWriteBack(intent)
         is DesignEditorIntent.ReorderNode -> state.reorderNodeWriteBack(intent)
         is DesignEditorIntent.ReparentNode -> state.reparentNodeWriteBack(intent)
+        is DesignEditorIntent.InsertPluginComponent -> state.insertPluginComponent(intent)
+        is DesignEditorIntent.UpdatePluginComponent -> state.updatePluginComponent(intent)
         is DesignEditorIntent.CreateObject -> state.createObject(intent)
         is DesignEditorIntent.CreateDiagramObject -> state.createDiagramObject(intent)
         is DesignEditorIntent.AddResourceMedia -> state.addResourceMedia(intent)
@@ -3029,4 +3031,29 @@ private fun DesignEffect.withVisible(v: Boolean): DesignEffect = when (this) {
     is DesignEffect.LayerBlur -> copy(visible = v.bindable())
     is DesignEffect.BackgroundBlur -> copy(visible = v.bindable())
     is DesignEffect.Unknown -> copy(visible = v.bindable())
+}
+
+/** Plugins use the same transactional SLM writer and history as editor-native objects. */
+private fun DesignEditorState.insertPluginComponent(intent: DesignEditorIntent.InsertPluginComponent): DesignEditorState {
+    val before = document ?: return this
+    val parent = before.nodeById(intent.parentId) ?: return this
+    if (isNodeLocked(parent.id) || parent.kind != DesignNodeKind.Frame || before.nodeById(intent.node.id) != null) return this
+    if (intent.node.kind !is DesignNodeKind.Instance) return this
+    val placed = intent.node.copy(layoutChild = intent.node.layoutChild.copy(absolute = parent.layout.mode == LayoutMode.None))
+    val next = before.insertNode(parent.id, placed)
+    val owner = owningSourceIndex(parent.id) ?: return this
+    val expected = compiledResults[owner].document?.pageTreeIds()?.plus(placed.id) ?: return this
+    val inMemory = pushHistory(before).copy(document = next, selectedNodeId = placed.id, selectedNodeIds = setOf(placed.id))
+    return withStructuralSource(parent.id, listOf(InsertChildSubtree(parent.id, placed)), inMemory, expected)
+}
+
+private fun DesignEditorState.updatePluginComponent(intent: DesignEditorIntent.UpdatePluginComponent): DesignEditorState {
+    val before = document ?: return this
+    val node = before.nodeById(intent.nodeId) ?: return this
+    if (isNodeLocked(node.id) || node.kind !is DesignNodeKind.Instance || node.kind == intent.instance) return this
+    val nextNode = node.copy(kind = intent.instance)
+    val owner = owningSourceIndex(node.id) ?: return this
+    val expected = compiledResults[owner].document?.pageTreeIds() ?: return this
+    val inMemory = editNode(node.id) { nextNode }
+    return withStructuralSource(node.id, listOf(ReplaceSection(node.id, nextNode)), inMemory, expected)
 }

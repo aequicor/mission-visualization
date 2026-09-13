@@ -206,6 +206,7 @@ class ComponentLifter(private val diagnostics: DiagnosticCollector) {
                 diagnostics.error("Instance \"${node.id}\" has no component ref", line)
                 node
             }
+            kind.libraryRef.isNotEmpty() -> node // External namespace; validate when that library is supplied.
             ref in componentsById -> node
             ref in componentSetsById -> node // the resolver selects the variant
             setIdByName.containsKey(ref) -> node.copy(

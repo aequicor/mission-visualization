@@ -69,6 +69,17 @@ class ComponentLifterTest {
     }
 
     @Test
+    fun explicitLibraryDoesNotResolveOrRejectAsLocalComponent() {
+        val collector = DiagnosticCollector()
+        val lifter = ComponentLifter(collector)
+        lifter.register(frame("localButton"), null, 1)
+        val original = instance("button", "PaperButton")
+        val external = original.copy(kind = (original.kind as DesignNodeKind.Instance).copy(libraryRef = "paper"))
+        assertEquals(external, lifter.resolveInstances(external))
+        assertTrue(collector.diagnostics.isEmpty())
+    }
+
+    @Test
     fun unresolvedLocalRefIsAnError() {
         val collector = DiagnosticCollector()
         val lifter = ComponentLifter(collector)

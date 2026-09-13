@@ -385,10 +385,15 @@ class DesignResolver(
             libraryId = instance.libraryRef
         } else {
             val prefix = requestedId.substringBefore('/')
-            if (prefix != requestedId && prefix in context.libraries) {
+            if (prefix != requestedId && (prefix in context.libraries || prefix in context.externalLibraries)) {
                 libraryId = prefix
                 lookupId = requestedId.substringAfter('/')
             }
+        }
+        if (libraryId in context.externalLibraries) {
+            return resolveNode(node.copy(kind = DesignNodeKind.Frame, children = emptyList()), scope)?.copy(
+                externalComponent = ExternalComponent(libraryId, lookupId, instanceProps, selection),
+            )
         }
         val host = if (libraryId.isEmpty()) document else context.libraries[libraryId]
         if (host == null) {

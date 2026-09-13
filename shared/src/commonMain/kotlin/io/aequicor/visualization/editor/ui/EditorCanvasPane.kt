@@ -326,7 +326,7 @@ fun EditorCanvasPane(state: MissionEditorStateHolder, modifier: Modifier = Modif
             horizontalArrangement = Arrangement.spacedBy(10.dp),
         ) {
             DeviceControl(ws.deviceMode) { mode -> state.updateWorkspace { it.copy(deviceMode = mode) } }
-            SceneModeToggle(ws.mode) { mode -> state.updateWorkspace { it.copy(mode = mode) } }
+            if (state.designPlugins.plugins.isEmpty()) SceneModeToggle(ws.mode) { mode -> state.updateWorkspace { it.copy(mode = mode) } }
             Box(Modifier.weight(1f), contentAlignment = Alignment.Center) {
                 FloatingToolbar(state, ws.tool, ws.lastShapeTool, ws.lastContainerTool) { tool ->
                     state.updateWorkspace {
@@ -1643,6 +1643,11 @@ private fun CanvasSurface(state: MissionEditorStateHolder) {
                         },
                     ),
             ) {
+                val pluginRenders = io.aequicor.visualization.editor.plugins.LocalPluginRenderSession.current
+                val pluginRequests = remember(state.artboardLayout) { io.aequicor.visualization.editor.plugins.PluginRenderSession.requests(state.artboardLayout) }
+                LaunchedEffect(pluginRenders, pluginRequests, pluginRenders?.retryRevision) {
+                    pluginRenders?.prepare(pluginRequests)
+                }
                 DesignArtboard(
                     document = document,
                     pageId = pageId,
@@ -1657,6 +1662,8 @@ private fun CanvasSurface(state: MissionEditorStateHolder) {
                     floatingNodeIds = if (reparentTargetId != null) design.selectedNodeIds else emptySet(),
                     vectorAssets = rememberVectorAssetProvider(document),
                     imageAssets = rememberImageAssetProvider(document, resourceStore),
+                    resolveContext = io.aequicor.visualization.engine.ir.resolve.ResolveContext(externalLibraries = state.designPlugins.libraryIds),
+                    componentImages = pluginRenders ?: io.aequicor.visualization.engine.backend.compose.NoComponentImages,
                     fontProvider = fontProvider,
                     onLayoutComputed = state::onArtboardLayout,
                 )

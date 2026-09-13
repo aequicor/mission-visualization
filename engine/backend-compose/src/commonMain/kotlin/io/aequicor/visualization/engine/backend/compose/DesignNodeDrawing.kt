@@ -77,6 +77,7 @@ internal class DesignDrawContext(
     val diagramColors: DiagramCanvasColors = DiagramCanvasColors(),
     /** Dereferences media/image-paint urls to decoded bitmaps; app-supplied. */
     val imageAssets: ImageAssetProvider = NoImages,
+    val componentImages: ComponentImageProvider = NoComponentImages,
 ) {
     /** Per-graph edge-route cache for embedded diagram nodes (see [DiagramRouteCache]). */
     val diagramRoutes: DiagramRouteCache = DiagramRouteCache()
@@ -185,6 +186,16 @@ private fun DrawScope.drawDesignBoxContent(
     node.media?.let { media ->
         if (context.imageAssets.resolve(media.url.ifBlank { media.assetId }) == null) {
             drawMediaPlaceholder(box, media, outline, context)
+        }
+    }
+
+    node.externalComponent?.let { component ->
+        val bitmap = context.componentImages.resolve(component, box.width, box.height)
+        if (bitmap != null) {
+            drawImagePaint(bitmap, outline, box, ImageScaleMode.Stretch, 1f)
+        } else {
+            drawPath(outline, MissingAssetColor)
+            drawPath(outline, MissingAssetHatch, style = Stroke(width = 2f))
         }
     }
 
